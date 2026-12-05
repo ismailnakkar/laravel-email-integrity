@@ -89,9 +89,8 @@ class SuppressedAddress extends Model
     }
 
     /**
-     * @internal unreachable() without the table, which Rules\AddressRules refuses, so a form never takes an address the
-     * members' notice then calls unreachable: a send to it would throw (EmailAddress::sendable()), or the form a row
-     * would hold fails PROVIDER_FORMAT (malformed()).
+     * @internal unreachable() without the table: what Rules\AddressRules refuses, so a form never takes an address
+     * unreachable() would then report.
      */
     public static function unreachableByForm(string $address): bool
     {
@@ -122,7 +121,7 @@ class SuppressedAddress extends Model
         Log::info('Mail address suppressed.', ['email' => $key, 'reason' => $reason->value]);
 
         // An unset env variable in the list is harmless: null is filtered out, and '' has no key.
-        $own = array_values(array_filter((array)config('email-integrity.suppression.own_inboxes', []), is_string(...)));
+        $own = array_values(array_filter((array)config('email-integrity.suppression.own_inboxes'), is_string(...)));
 
         if (in_array($key, self::keys(...$own), true)) {
             report(new RuntimeException(sprintf(
@@ -176,10 +175,11 @@ class SuppressedAddress extends Model
         $byInbox = array_values(array_filter(SuppressionReason::cases(), static fn (SuppressionReason $reason): bool => $reason->keysInbox()));
         $bySpelling = array_values(array_filter(SuppressionReason::cases(), static fn (SuppressionReason $reason): bool => ! $reason->keysInbox()));
         $enabled = (bool)config('email-integrity.suppression.enabled');
+        $table = (new self)->getTable();
 
-        return static function (QueryBuilder $query) use ($emailColumn, $canonicalColumn, $byInbox, $bySpelling, $enabled): void {
+        return static function (QueryBuilder $query) use ($emailColumn, $canonicalColumn, $byInbox, $bySpelling, $enabled, $table): void {
             // Aliased so an outer `suppressed_addresses.email` still means the outer row.
-            $query->from('suppressed_addresses as matched_addresses');
+            $query->from("{$table} as matched_addresses");
 
             if (! $enabled) {
                 $query->whereRaw('1 = 0');

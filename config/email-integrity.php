@@ -41,7 +41,6 @@ return [
         'own_inboxes' => [],
 
         'webhook' => [
-            // Null registers no route: route SuppressionWebhook yourself.
             'path' => 'email-integrity/webhook',
 
             // The one host it answers on; null answers on any.

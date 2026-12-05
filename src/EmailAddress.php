@@ -136,13 +136,11 @@ final class EmailAddress
         return false;
     }
 
-    /** True when `$domain` is the entry itself or a subdomain of it, both normalised. An empty entry covers nothing. */
     private static function coveredBy(string $domain, string $entry): bool
     {
         return $entry !== '' && ($domain === $entry || str_ends_with($domain, '.' . $entry));
     }
 
-    /** Trimmed, lowercased, no trailing dot, punycode. */
     private static function normalised(string $domain): string
     {
         return self::ascii(rtrim(mb_strtolower(trim($domain)), '.'));

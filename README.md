@@ -58,8 +58,8 @@ Keep that order:
   both rules pass it.
 - **Cheapest first:** `max:255` before the `email` parser, `not_disposable` (in memory) before `routable_domain` (DNS).
 
-The package registers `not_disposable`, `routable_domain`, `not_suppressed` and `unclaimed_mailbox`. Each runs the
-rule object of the same name:
+The package registers `not_disposable`, `routable_domain` and `not_suppressed`. Each runs the rule object of the same
+name:
 
 ```php
 use EmailIntegrity\Rules\NotDisposable;
@@ -121,7 +121,7 @@ use EmailIntegrity\Casts\CanonicalEmail;
 
 protected function casts(): array
 {
-    return ['email' => CanonicalEmail::class]; // CanonicalEmail::class . ':identity' fills `identity` instead
+    return ['email' => CanonicalEmail::class];
 }
 ```
 
@@ -129,10 +129,9 @@ Where there is no canonical form the cast stores the address as typed. Keep the 
 `$guarded = []` an `email_canonical` key in the request overwrites the cast's value, and one mailbox registers
 unlimited accounts.
 
-Validate with `unclaimed_mailbox:users` in place of `unique:users`, which passes an alias the index then throws on. Its
-parameters are `{table},{canonical_column},{ignore_id}` (defaults `email_canonical`, none); the object is
-`new UnclaimedMailbox($table, $canonical)`, with `->ignore($id, $idColumn)` as on `Rule::unique()`. It fails with your
-`validation.unique` message; reword it under `unclaimed_mailbox`, not `unique`.
+Validate with `new UnclaimedMailbox('users')` in place of `unique:users`, which passes an alias the index then throws
+on. `->ignore($id)` skips the row an update form changes, a model or its `id`, as on `Rule::unique()`. It fails with
+your `validation.unique` message.
 
 `AddressRules::for()` is the whole list for such a table, in the [Validation](#validation) order: `bail`, `email:strict`,
 a check of the address's form, `UnclaimedMailbox` on `email_canonical`, `not_suppressed`, `not_disposable`,
@@ -192,8 +191,7 @@ recipient puts the address in `suppressed_addresses`, and no mail reaches it unt
    Symfony's payload check with a 406, and Svix retries them until it disables the endpoint.
 
 The package registers that route (`POST`, named `email-integrity.webhook`, throttled to 120 a minute) only while
-suppression is on. It has no middleware group, so no session or CSRF check. Set `path` to null to route
-`SuppressionWebhook` yourself.
+suppression is on. It has no middleware group, so no session or CSRF check.
 
 **Another provider:** set `suppression.webhook.parser` to its Symfony parser (for example
 `Symfony\Component\Mailer\Bridge\Postmark\Webhook\PostmarkRequestParser`) and the secret to what it expects.
@@ -344,7 +342,7 @@ recipients. A `Mailable` sent with `Mail::to()` is not covered: ask `EmailAddres
 | `host.fail_open`             | `true`                    | The answer while the resolver is unreachable.             |
 | `suppression.enabled`        | `false`                   | Suppression on or off; `enabled` does not touch it.       |
 | `suppression.own_inboxes`    | `[]`                      | Your own inboxes: a block on one is passed to `report()`. |
-| `suppression.webhook.path`   | `email-integrity/webhook` | The webhook's URI; null registers no route.               |
+| `suppression.webhook.path`   | `email-integrity/webhook` | The webhook's URI.                                        |
 | `suppression.webhook.domain` | `null`                    | The one host it answers on; null answers on any.          |
 | `suppression.webhook.parser` | `ResendRequestParser`     | The Symfony `RequestParserInterface` that reads events.   |
 | `suppression.webhook.secret` | `RESEND_WEBHOOK_SECRET`   | The parser's signing secret.                              |
@@ -416,6 +414,19 @@ All classes are under `EmailIntegrity\`.
   ```
 
 ## Upgrading
+
+### From 4.1
+
+5.0 drops options no app needs:
+
+- The `unclaimed_mailbox` string rule is gone: `unclaimed_mailbox:users` becomes `new UnclaimedMailbox('users')`, and
+  `unclaimed_mailbox:users,email_canonical,5` becomes `(new UnclaimedMailbox('users'))->ignore(5)`. A message set under
+  the `unclaimed_mailbox` key no longer applies: the object fails with `validation.unique`.
+- `UnclaimedMailbox` drops its `$canonical` argument and `ignore()` its `$idColumn`; `CanonicalEmail` takes no column
+  parameter. All three use `email_canonical`, and `ignore()` reads a model's own key or takes an `id`. A table with
+  another column renames it to `email_canonical`.
+- `suppression.webhook.path` must be a URI while suppression is on: null or an empty path now throws at boot instead of
+  registering no route. Where you routed `SuppressionWebhook` yourself, delete your route and set `path` to its URI.
 
 ### From 4.0
 

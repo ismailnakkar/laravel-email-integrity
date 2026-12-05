@@ -8,6 +8,8 @@ use EmailIntegrity\EmailIntegrityServiceProvider;
 use EmailIntegrity\Http\SuppressionWebhook;
 use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Routing\Route;
+use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\TestWith;
 
 /** Routes register in boot(), so each test sets its config and boots the provider again. */
 class WebhookRouteTest extends TestCase
@@ -58,11 +60,13 @@ class WebhookRouteTest extends TestCase
         $this->assertSame('hooks.example.com', $route->getDomain());
     }
 
-    public function test_a_null_path_registers_no_route(): void
+    #[TestWith([null])]
+    #[TestWith(['/'])]
+    public function test_a_missing_path_throws_while_suppression_is_on(?string $path): void
     {
-        $this->boot(['email-integrity.suppression.enabled' => true, 'email-integrity.suppression.webhook.path' => null]);
+        $this->expectException(InvalidArgumentException::class);
 
-        $this->assertNull($this->webhookRoute());
+        $this->boot(['email-integrity.suppression.enabled' => true, 'email-integrity.suppression.webhook.path' => $path]);
     }
 
     public function test_no_route_while_suppression_is_off(): void
@@ -71,6 +75,13 @@ class WebhookRouteTest extends TestCase
 
         $this->assertNull($this->webhookRoute());
         $this->post('/email-integrity/webhook')->assertNotFound();
+    }
+
+    public function test_a_missing_path_is_ignored_while_suppression_is_off(): void
+    {
+        $this->boot(['email-integrity.suppression.enabled' => false, 'email-integrity.suppression.webhook.path' => null]);
+
+        $this->assertNull($this->webhookRoute());
     }
 
     /** As SuppressedAddress::blocking() reads it: a route-less '1' would block mail but never learn a bounce. */

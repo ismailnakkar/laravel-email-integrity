@@ -34,7 +34,7 @@ class EmailIntegrity
             return false;
         }
 
-        return EmailAddress::listedIn($domain, (array)$this->config->get('email-integrity.deny', []))
+        return EmailAddress::listedIn($domain, (array)$this->config->get('email-integrity.deny'))
             || $this->disposable->contains($domain);
     }
 
@@ -45,9 +45,8 @@ class EmailIntegrity
     public function hostResolves(mixed $email): bool
     {
         $domain = EmailAddress::domainOf($email);
-        $host = $this->config->get('email-integrity.host', []);
 
-        if ($domain === null || ! $this->enabled() || ! ($host['enabled'] ?? true) || $this->allowed($domain)) {
+        if ($domain === null || ! $this->enabled() || ! $this->config->get('email-integrity.host.enabled') || $this->allowed($domain)) {
             return true;
         }
 
@@ -62,17 +61,17 @@ class EmailIntegrity
             fn (): ?bool => $store->has(self::RESOLVER_DOWN_KEY) ? null : $this->resolve($domain),
         );
 
-        return $resolved ?? (bool)($host['fail_open'] ?? true);
+        return $resolved ?? (bool)$this->config->get('email-integrity.host.fail_open');
     }
 
     private function enabled(): bool
     {
-        return (bool)$this->config->get('email-integrity.enabled', true);
+        return (bool)$this->config->get('email-integrity.enabled');
     }
 
     private function allowed(string $domain): bool
     {
-        return EmailAddress::listedIn($domain, (array)$this->config->get('email-integrity.allow', []));
+        return EmailAddress::listedIn($domain, (array)$this->config->get('email-integrity.allow'));
     }
 
     /** Null when the resolver could not be reached. */

@@ -9,13 +9,14 @@ use Illuminate\Contracts\Database\Eloquent\CastsAttributes;
 use Illuminate\Database\Eloquent\Model;
 
 /**
- * Fills the canonical-identity column on assignment: a cast, because `saveQuietly()` skips a `saving` hook.
+ * Fills `email_canonical` on assignment: a cast, because `saveQuietly()` skips a `saving` hook.
  *
  * @implements CastsAttributes<string|null, string|null>
  */
 final readonly class CanonicalEmail implements CastsAttributes
 {
-    public function __construct(private string $column = 'email_canonical') {}
+    /** @internal */
+    public const COLUMN = 'email_canonical';
 
     /** @param array<string, mixed> $attributes */
     public function get(Model $model, string $key, mixed $value, array $attributes): ?string
@@ -31,8 +32,8 @@ final readonly class CanonicalEmail implements CastsAttributes
     {
         // No canonical form: the address as typed, as a unique index lets any number of NULLs through.
         return [
-            $key          => $value,
-            $this->column => EmailAddress::canonical($value) ?? (is_string($value) ? $value : null),
+            $key         => $value,
+            self::COLUMN => EmailAddress::canonical($value) ?? (is_string($value) ? $value : null),
         ];
     }
 }

@@ -16,8 +16,7 @@ final class AddressRules
     private function __construct() {}
 
     /**
-     * `bail`, `email:strict`, the reachable-form check, UnclaimedMailbox, `not_suppressed`, `not_disposable`,
-     * `routable_domain`. Put your `required`, `string` and `max:` ahead.
+     * Put your `required`, `string` and `max:` ahead.
      *
      * @param  mixed  $ignore  The row an update form changes, as UnclaimedMailbox::ignore() takes it: it may re-tag its own mailbox.
      * @param  bool  $filter  Adds Laravel's `filter`, which also refuses an internationalised domain as typed.
@@ -27,7 +26,7 @@ final class AddressRules
     {
         return [
             'bail',
-            $filter ? 'email:strict,filter' : 'email:strict',
+            $filter ? SuppressedAddress::PROVIDER_FORMAT : 'email:strict',
             self::reachableForm(...),
             (new UnclaimedMailbox($table))->ignore($ignore),
             'not_suppressed',

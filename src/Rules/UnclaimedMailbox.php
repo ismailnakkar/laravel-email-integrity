@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace EmailIntegrity\Rules;
 
 use Closure;
+use EmailIntegrity\Casts\CanonicalEmail;
 use EmailIntegrity\EmailAddress;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Database\Eloquent\Model;
@@ -21,15 +22,12 @@ final class UnclaimedMailbox implements ValidationRule
 
     private string $idColumn = 'id';
 
-    public function __construct(
-        private readonly string $table,
-        private readonly string $canonical = 'email_canonical',
-    ) {}
+    public function __construct(private readonly string $table) {}
 
     /** Skips the row being updated, as `Rule::unique()->ignore()` does, so an account may re-tag its own mailbox. */
-    public function ignore(mixed $id, ?string $idColumn = null): static
+    public function ignore(mixed $id): static
     {
-        $this->idColumn = $idColumn ?? ($id instanceof Model ? $id->getKeyName() : 'id');
+        $this->idColumn = $id instanceof Model ? $id->getKeyName() : 'id';
         $this->ignore = $id instanceof Model ? $id->getAttribute($this->idColumn) : $id;
 
         return $this;
@@ -43,7 +41,7 @@ final class UnclaimedMailbox implements ValidationRule
 
         $taken = DB::table($this->table)
             ->when($this->ignore !== null, fn (Builder $rows) => $rows->where($this->idColumn, '<>', $this->ignore))
-            ->where($this->canonical, EmailAddress::canonical($value) ?? $value)
+            ->where(CanonicalEmail::COLUMN, EmailAddress::canonical($value) ?? $value)
             ->exists();
 
         if ($taken) {

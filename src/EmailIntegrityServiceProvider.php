@@ -15,7 +15,6 @@ use EmailIntegrity\Mail\GuardedMailManager;
 use EmailIntegrity\Rules\NotDisposable;
 use EmailIntegrity\Rules\NotSuppressed;
 use EmailIntegrity\Rules\RoutableDomain;
-use EmailIntegrity\Rules\UnclaimedMailbox;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Foundation\CachesConfiguration;
 use Illuminate\Contracts\Validation\ValidationRule;
@@ -29,10 +28,17 @@ use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Factory as ValidationFactory;
 use Illuminate\Validation\InvokableValidationRule;
 use Illuminate\Validation\Validator;
+use InvalidArgumentException;
 
 /** @internal Registered by package auto-discovery. */
 final class EmailIntegrityServiceProvider extends ServiceProvider
 {
+    private const WEBHOOK_MAX_ATTEMPTS = 120;
+
+    private const WEBHOOK_DECAY_MINUTES = 1;
+
+    private const WEBHOOK_THROTTLE_PREFIX = 'email-integrity-webhook';
+
     public function register(): void
     {
         // Not mergeConfigFrom(): a published group would lose its other defaults. Not replaceConfigRecursivelyFrom():
@@ -42,7 +48,7 @@ final class EmailIntegrityServiceProvider extends ServiceProvider
             $config->set('email-integrity', self::merge(require __DIR__ . '/../config/email-integrity.php', (array)$config->get('email-integrity', [])));
         }
 
-        // Scoped: the 74k-entry list loads once per request or job, and a queue worker or Octane sees the next update.
+        // Scoped: the list loads once per request or job, and a queue worker or Octane sees the next update.
         $this->app->scoped(DisposableDomains::class);
         $this->app->scoped(EmailIntegrity::class);
 
@@ -59,11 +65,6 @@ final class EmailIntegrityServiceProvider extends ServiceProvider
             $this->registerRule($validator, 'not_disposable', fn (): ValidationRule => $this->app->make(NotDisposable::class));
             $this->registerRule($validator, 'routable_domain', fn (): ValidationRule => $this->app->make(RoutableDomain::class));
             $this->registerRule($validator, 'not_suppressed', static fn (): ValidationRule => new NotSuppressed);
-            $this->registerRule($validator, 'unclaimed_mailbox', static function (array $parameters, Validator $validator): ValidationRule {
-                $validator->requireParameterCount(1, $parameters, 'unclaimed_mailbox');
-
-                return (new UnclaimedMailbox(...array_slice($parameters, 0, 2)))->ignore($parameters[2] ?? null);
-            });
         });
 
         // Inert while suppression is off, read at send time. Package providers boot first, so it runs before the app's.
@@ -117,12 +118,12 @@ final class EmailIntegrityServiceProvider extends ServiceProvider
      * The string name runs the rule object. The message is set on failure: extend()'s own is never translated, and
      * boot() runs before the locale is set.
      *
-     * @param  Closure(array<int, string>, Validator): ValidationRule  $make
+     * @param  Closure(): ValidationRule  $make
      */
     private function registerRule(ValidationFactory $factory, string $name, Closure $make): void
     {
         $factory->extend($name, static function (string $attribute, mixed $value, array $parameters, Validator $validator) use ($name, $make): bool {
-            $rule = InvokableValidationRule::make($make($parameters, $validator))->setValidator($validator);
+            $rule = InvokableValidationRule::make($make())->setValidator($validator);
 
             if ($rule->passes($attribute, $value)) {
                 return true;
@@ -144,12 +145,16 @@ final class EmailIntegrityServiceProvider extends ServiceProvider
         $path = config('email-integrity.suppression.webhook.path');
         $domain = config('email-integrity.suppression.webhook.domain');
 
-        if (! config('email-integrity.suppression.enabled') || ! is_string($path) || trim($path, '/') === '' || $this->app->routesAreCached()) {
+        if (! config('email-integrity.suppression.enabled') || $this->app->routesAreCached()) {
             return;
         }
 
+        if (! is_string($path) || trim($path, '/') === '') {
+            throw new InvalidArgumentException('Set email-integrity.suppression.webhook.path to the webhook\'s URI, or turn suppression off.');
+        }
+
         $route = Route::post(trim($path, '/'), SuppressionWebhook::class)
-            ->middleware(ThrottleRequests::with(120, 1, 'email-integrity-webhook'))
+            ->middleware(ThrottleRequests::with(self::WEBHOOK_MAX_ATTEMPTS, self::WEBHOOK_DECAY_MINUTES, self::WEBHOOK_THROTTLE_PREFIX))
             ->name('email-integrity.webhook');
 
         if (is_string($domain)) {

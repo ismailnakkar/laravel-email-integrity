@@ -26,7 +26,7 @@ class IdentityTest extends TestCase
         });
     }
 
-    private function user(string $cast = CanonicalEmail::class): Model
+    private function user(): Model
     {
         return (new class extends Model
         {
@@ -35,7 +35,7 @@ class IdentityTest extends TestCase
             protected $guarded = [];
 
             public $timestamps = false;
-        })->mergeCasts(['email' => $cast]);
+        })->mergeCasts(['email' => CanonicalEmail::class]);
     }
 
     public function test_canonicalising_before_validation_makes_core_unique_catch_aliases(): void
@@ -89,30 +89,21 @@ class IdentityTest extends TestCase
         $this->assertSame('"a+b"@example.com', $user->getAttributes()['email_canonical']);
     }
 
-    public function test_the_identity_column_can_be_renamed(): void
-    {
-        $user = $this->user(CanonicalEmail::class . ':identity');
-        $user->email = 'a+1@gmail.com';
-
-        $this->assertSame('a@gmail.com', $user->getAttributes()['identity']);
-    }
-
     public function test_unclaimed_mailbox_refuses_an_alias_of_a_held_mailbox(): void
     {
         $this->user()->fill(['email' => 'ab@gmail.com'])->save();
         $this->user()->fill(['email' => '"q b"@example.com'])->save();
 
-        foreach (['unclaimed_mailbox:users', new UnclaimedMailbox('users')] as $rule) {
-            $check = fn (mixed $typed): bool => Validator::make(['email' => $typed], ['email' => [$rule]])->passes();
-            $validator = Validator::make(['email' => 'A.B+x@gmail.com'], ['email' => [$rule]]);
+        $rule = new UnclaimedMailbox('users');
+        $check = fn (mixed $typed): bool => Validator::make(['email' => $typed], ['email' => [$rule]])->passes();
+        $validator = Validator::make(['email' => 'A.B+x@gmail.com'], ['email' => [$rule]]);
 
-            $this->assertFalse($validator->passes());
-            $this->assertSame('The email has already been taken.', $validator->errors()->first('email'));
-            $this->assertFalse($check('AB@googlemail.com'));
-            $this->assertFalse($check('"q b"@example.com'));
-            $this->assertTrue($check('someone-else@gmail.com'));
-            $this->assertTrue($check(['x']));
-        }
+        $this->assertFalse($validator->passes());
+        $this->assertSame('The email has already been taken.', $validator->errors()->first('email'));
+        $this->assertFalse($check('AB@googlemail.com'));
+        $this->assertFalse($check('"q b"@example.com'));
+        $this->assertTrue($check('someone-else@gmail.com'));
+        $this->assertTrue($check(['x']));
     }
 
     public function test_unclaimed_mailbox_ignores_the_row_being_updated(): void
@@ -125,7 +116,6 @@ class IdentityTest extends TestCase
 
         $this->assertTrue($passes('a.b+new@gmail.com', (new UnclaimedMailbox('users'))->ignore($user->getKey())));
         $this->assertTrue($passes('a.b+new@gmail.com', (new UnclaimedMailbox('users'))->ignore($user)));
-        $this->assertTrue($passes('a.b+new@gmail.com', "unclaimed_mailbox:users,email_canonical,{$user->getKey()}"));
 
         // A model keyed by another column is skipped by that key.
         $byEmail = (new class extends Model

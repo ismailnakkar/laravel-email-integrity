@@ -36,8 +36,8 @@ final class DisposableDomains
      */
     public function update(): int
     {
-        $sources = (array)$this->config->get('email-integrity.disposable.sources', []);
-        $minimum = (int)$this->config->get('email-integrity.disposable.min_domains', 1000);
+        $sources = (array)$this->config->get('email-integrity.disposable.sources');
+        $minimum = (int)$this->config->get('email-integrity.disposable.min_domains');
 
         $merged = [];
 

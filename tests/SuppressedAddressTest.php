@@ -121,7 +121,6 @@ class SuppressedAddressTest extends TestCase
         $this->assertTrue(SuppressedAddress::unreachable('jane@gmail'));
     }
 
-    /** mailable() and not unreachable(), for every kind of address either judges, in one table read. */
     /** The subquery keys a row as key() does: a bounce or an invalid on the spelling, a complaint on the inbox. */
     public function test_matching_finds_the_members_a_row_stops_mail_to(): void
     {

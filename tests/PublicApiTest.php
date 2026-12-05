@@ -17,7 +17,7 @@ use PHPUnit\Framework\Attributes\TestWith;
 use ReflectionClass;
 use ReflectionMethod;
 
-/** 3.0 and 4.0 closed these; reopening one commits the package to it again. */
+/** Closed on purpose: reopening one commits the package to it. */
 class PublicApiTest extends TestCase
 {
     #[TestWith([AddressRules::class])]
@@ -40,7 +40,7 @@ class PublicApiTest extends TestCase
         $this->assertTrue((new ReflectionMethod($class, $method))->isPrivate());
     }
 
-    /** Shorten partial-mocks it. */
+    /** Open so an app's test can partial-mock a DNS lookup. */
     public function test_email_integrity_stays_open(): void
     {
         $this->assertFalse((new ReflectionClass(EmailIntegrity::class))->isFinal());
