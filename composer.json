@@ -43,8 +43,8 @@
     },
     "suggest": {
         "ext-intl": "Normalises an internationalised domain to punycode before the list lookup. Without it an IDN is matched as typed, so the unicode spelling of a listed domain is not caught.",
-        "symfony/webhook": "Required by the suppression webhook (^7.4 || ^8.0).",
-        "symfony/resend-mailer": "The default suppression webhook parser, for Resend (^7.4.18 || ^8.1.6). Another provider needs its own bridge."
+        "symfony/webhook": "Required by the suppression webhook.",
+        "symfony/resend-mailer": "The default suppression webhook parser, for Resend. Another provider needs its own bridge."
     },
     "autoload": {
         "psr-4": {
