@@ -13,7 +13,7 @@ The domain checks never send mail, so they cannot prove a mailbox exists: keep y
 
 ## Requirements
 
-PHP 8.2+ and Laravel 12.1+ or 13. Without `ext-intl` an internationalised domain is matched as typed, so the unicode
+PHP 8.4+ and Laravel 13.10+. Without `ext-intl` an internationalised domain is matched as typed, so the unicode
 spelling of a listed domain is not caught.
 
 Suppression's webhook also needs `symfony/webhook` `^7.4 || ^8.0` and your provider's Symfony bridge: for Resend,
@@ -414,6 +414,11 @@ All classes are under `EmailIntegrity\`.
   ```
 
 ## Upgrading
+
+### From 5.0
+
+6.0 requires Laravel 13.10 or newer and PHP 8.4 or newer: Laravel 12 and PHP 8.2 and 8.3 are no longer supported. An
+app on Laravel 13.10+ and PHP 8.4+ only requires `"ismailnakkar/laravel-email-integrity": "^6.0"`.
 
 ### From 4.1
 

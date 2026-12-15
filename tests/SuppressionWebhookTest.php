@@ -287,7 +287,7 @@ class SuppressionWebhookTest extends TestCase
 
         $this->withoutExceptionHandling();
         $this->expectException(LogicException::class);
-        $this->expectExceptionMessage('mail.from.address');
+        $this->expectExceptionMessageIsOrContains('mail.from.address');
 
         $this->deliver($this->event('email.complained', ['someone@example.com']));
     }
@@ -298,7 +298,7 @@ class SuppressionWebhookTest extends TestCase
 
         $this->withoutExceptionHandling();
         $this->expectException(LogicException::class);
-        $this->expectExceptionMessage('email-integrity.suppression.enabled');
+        $this->expectExceptionMessageIsOrContains('email-integrity.suppression.enabled');
 
         $this->deliver($this->event('email.complained', ['someone@example.com']));
     }
@@ -319,7 +319,7 @@ class SuppressionWebhookTest extends TestCase
 
         $this->withoutExceptionHandling();
         $this->expectException(LogicException::class);
-        $this->expectExceptionMessage('composer require');
+        $this->expectExceptionMessageIsOrContains('composer require');
 
         $this->deliver($this->event('email.complained', ['someone@example.com']));
     }
