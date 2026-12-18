@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace EmailIntegrity;
 
 use Closure;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Table;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\Log;
@@ -20,6 +22,8 @@ use RuntimeException;
  * @property string $email
  * @property SuppressionReason $reason
  */
+#[Table('suppressed_addresses')]
+#[Fillable(['email', 'reason'])]
 class SuppressedAddress extends Model
 {
     /**
@@ -30,10 +34,6 @@ class SuppressedAddress extends Model
 
     /** Printable ASCII, 1 to 254 characters, not ending in a space: see key(). */
     private const STORABLE_KEY_PATTERN = '/^[\x20-\x7E]{0,253}[\x21-\x7E]$/D';
-
-    protected $table = 'suppressed_addresses';
-
-    protected $fillable = ['email', 'reason'];
 
     /**
      * The inbox or the spelling, as the reason keysInbox(). Null for no address, over 254 characters (RFC 5321), outside
