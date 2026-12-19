@@ -127,6 +127,40 @@ class SuppressionWebhookTest extends TestCase
         Exceptions::assertReported(ParseException::class);
     }
 
+    /** @return array<string, array{string}> */
+    public static function resendTimestamps(): array
+    {
+        return [
+            'nine fraction digits'  => ['2026-10-03T09:15:42.126418937Z'],
+            'three fraction digits' => ['2026-10-03T09:15:42.126Z'],
+            'no fraction'           => ['2026-10-03T09:15:42+00:00'],
+        ];
+    }
+
+    #[DataProvider('resendTimestamps')]
+    public function test_a_resend_timestamp_with_any_fraction_reaches_a_suppression(string $createdAt): void
+    {
+        Exceptions::fake();
+
+        $this->deliver(['created_at' => $createdAt] + $this->event('email.complained', ['someone@example.com']))->assertNoContent();
+
+        $this->assertSame(SuppressionReason::complained, SuppressedAddress::blocking('someone@example.com')?->reason);
+        Exceptions::assertNothingReported();
+    }
+
+    public function test_a_forgery_with_a_long_fraction_is_refused_before_parsing(): void
+    {
+        Exceptions::fake();
+        Log::spy();
+
+        $this->deliver(['created_at' => '2026-10-03T09:15:42.126418937Z'] + $this->event('email.complained', ['victim@example.com']), 'the-wrong-key-entirely-for-svix!')
+            ->assertStatus(406);
+
+        $this->assertSame(0, SuppressedAddress::query()->count());
+        Exceptions::assertNothingReported();
+        Log::shouldHaveReceived('warning')->with('Mail provider webhook refused.', ['status' => 406, 'reason' => 'No signatures found matching the expected signature.']);
+    }
+
     /** @return array<string, array{string, int, bool}> */
     public static function forgeries(): array
     {

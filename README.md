@@ -221,9 +221,12 @@ Complaints are recorded for any provider; a bounce only when the payload marks i
 - Writes only signed events. It answers 401 while the secret is missing or gives a key under 16 bytes; a secret
   starting `whsec_` (or any secret, for Resend's parser) is base64-decoded strictly after the prefix.
 - Answers 204, with a warning, to a signed event type the parser does not model. A signed Resend bounce, complaint
-  or block the parser cannot read is passed to `report()` and refused, so the provider retries it once the parser is
-  fixed. Any other refusal keeps the parser's status (406). Each refusal logs a warning, at most once per reason every
-  five minutes.
+  or block the parser cannot read is passed to `report()` and refused; Resend retries it for about 28 hours, then
+  drops it. Any other refusal keeps the parser's status (406). Each refusal logs a warning, at most once per reason
+  every five minutes.
+- Reads a signed Resend event whose `created_at` has more than six fraction digits or none, which Symfony's parser
+  refuses as an invalid date (symfony/resend-mailer 8.2.1). The date is normalised only after the signature check.
+  This stopgap goes once Symfony parses any RFC 3339 date.
 - When the payload names a sender, ignores (and logs at info) an event from outside `mail.from.address`'s domain and
   its subdomains.
 - Throws a `LogicException` when it runs, never at boot, while suppression is off, when `symfony/webhook` or the parser

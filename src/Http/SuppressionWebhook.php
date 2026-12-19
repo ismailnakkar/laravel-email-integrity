@@ -14,7 +14,9 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use LogicException;
+use SensitiveParameter;
 use Symfony\Component\HttpFoundation\Request as SymfonyRequest;
+use Symfony\Component\Mailer\Bridge\Resend\RemoteEvent\ResendPayloadConverter;
 use Symfony\Component\Mailer\Bridge\Resend\Webhook\ResendRequestParser;
 use Symfony\Component\RemoteEvent\Event\Mailer\AbstractMailerEvent;
 use Symfony\Component\RemoteEvent\Event\Mailer\MailerDeliveryEvent;
@@ -48,9 +50,7 @@ final class SuppressionWebhook
         }
 
         try {
-            // Not $request: Laravel's toArray() is the input after TrimStrings and ConvertEmptyStringsToNull, not
-            // the signed body.
-            $events = Arr::wrap($parser->parse(new SymfonyRequest(server: $request->server->all(), content: $request->getContent()), $secret));
+            $events = Arr::wrap($this->parse($parser, $request, $secret));
         } catch (RejectWebhookException $e) {
             if ($e->getPrevious() instanceof ParseException) {
                 $type = $request->json('type');
@@ -62,7 +62,8 @@ final class SuppressionWebhook
                     return response()->noContent();
                 }
 
-                // Signed and blocking, so a parser bug (Symfony's "Invalid date"): refused, to retry once fixed.
+                // Signed and blocking, so a parser bug: refused, and lost once the provider stops retrying (Resend
+                // gives up after about 28 hours).
                 report($e->getPrevious());
             }
 
@@ -77,6 +78,36 @@ final class SuppressionWebhook
         }
 
         return response()->noContent();
+    }
+
+    /** @return RemoteEvent|array<RemoteEvent>|null */
+    private function parse(RequestParserInterface $parser, Request $request, #[SensitiveParameter] string $secret): RemoteEvent|array|null
+    {
+        // Not $request: Laravel's toArray() is the input after TrimStrings and ConvertEmptyStringsToNull, not the
+        // signed body.
+        $signed = new SymfonyRequest(server: $request->server->all(), content: $request->getContent());
+
+        try {
+            return $parser->parse($signed, $secret);
+        } catch (RejectWebhookException $e) {
+            // Resend's parser converts only after the signature check, so a ParseException comes from a signed event.
+            if (! $parser instanceof ResendRequestParser || ! $e->getPrevious() instanceof ParseException) {
+                throw $e;
+            }
+
+            $payload = $signed->toArray();
+            $createdAt = is_string($payload['created_at'] ?? null) ? ResendTimestamp::normalise($payload['created_at']) : null;
+
+            if ($createdAt === null || $createdAt === $payload['created_at']) {
+                throw $e;
+            }
+
+            try {
+                return new ResendPayloadConverter()->convert(['created_at' => $createdAt] + $payload);
+            } catch (ParseException) {
+                throw $e;
+            }
+        }
     }
 
     /**
