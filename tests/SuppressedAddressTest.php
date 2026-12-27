@@ -58,6 +58,22 @@ class SuppressedAddressTest extends TestCase
         $this->assertNull(SuppressedAddress::blocking());
     }
 
+    /** The bounced spelling is the canonical form of the others, which a complaint would block. */
+    public function test_a_bounce_of_the_plain_address_leaves_its_tagged_spellings_alone(): void
+    {
+        SuppressedAddress::suppress('jane@corp.example', SuppressionReason::bounced);
+        SuppressedAddress::suppress('janedoe@gmail.com', SuppressionReason::invalid);
+
+        $this->assertNotNull(SuppressedAddress::blocking('Jane@Corp.example'));
+        $this->assertNull(SuppressedAddress::blocking('jane+work@corp.example'));
+        $this->assertTrue(SuppressedAddress::mailable('jane+work@corp.example'));
+        $this->assertFalse(SuppressedAddress::unreachable('jane.doe@gmail.com'));
+        $this->assertTrue(SuppressedAddress::deliverable('jane.doe@gmail.com'));
+
+        $this->assertSame(0, SuppressedAddress::release('jane+work@corp.example')->rows);
+        $this->assertNotNull(SuppressedAddress::blocking('jane@corp.example'));
+    }
+
     public function test_mailable_is_sendable_and_not_suppressed(): void
     {
         SuppressedAddress::suppress('jane.doe@gmail.com', SuppressionReason::complained);
@@ -76,10 +92,23 @@ class SuppressedAddressTest extends TestCase
     {
         $this->assertTrue(SuppressedAddress::suppress('dead@example.com', SuppressionReason::bounced));
         $this->assertFalse(SuppressedAddress::suppress('Dead@Example.com', SuppressionReason::bounced));
-        $this->assertFalse(SuppressedAddress::suppress('dead@example.com', SuppressionReason::complained));
+        $this->assertFalse(SuppressedAddress::suppress('dead@example.com', SuppressionReason::invalid));
 
         $this->assertSame(1, SuppressedAddress::query()->count());
         $this->assertSame(SuppressionReason::bounced, SuppressedAddress::query()->sole()->reason);
+    }
+
+    /** The row of the bounce blocks one spelling, so keeping its reason would lose the complaint. */
+    public function test_a_complaint_takes_over_a_bounce_and_never_the_reverse(): void
+    {
+        SuppressedAddress::suppress('jane@corp.example', SuppressionReason::bounced);
+
+        $this->assertFalse(SuppressedAddress::suppress('jane+news@corp.example', SuppressionReason::complained));
+        $this->assertSame(SuppressionReason::complained, SuppressedAddress::blocking('jane+work@corp.example')?->reason);
+
+        SuppressedAddress::suppress('jane@corp.example', SuppressionReason::bounced);
+
+        $this->assertSame(SuppressionReason::complained, SuppressedAddress::query()->sole()->reason);
     }
 
     public function test_release_removes_exactly_what_blocks_the_address(): void
@@ -249,6 +278,16 @@ class SuppressedAddressTest extends TestCase
         SuppressedAddress::suppress('Contact+x@example.com', SuppressionReason::complained);
         Exceptions::assertReported(fn (RuntimeException $e): bool => $e->getMessage()
             === 'The site inbox contact@example.com is now suppressed (complained). Fix its mailbox, then lift it here and at the mail provider.');
+    }
+
+    public function test_a_bounce_that_leaves_the_own_inbox_alone_is_not_reported(): void
+    {
+        Exceptions::fake();
+        config(['email-integrity.suppression.own_inboxes' => ['contact+site@example.com']]);
+
+        SuppressedAddress::suppress('contact@example.com', SuppressionReason::bounced);
+
+        Exceptions::assertNothingReported();
     }
 
     /** A refusal at send time never reached the provider's list. */

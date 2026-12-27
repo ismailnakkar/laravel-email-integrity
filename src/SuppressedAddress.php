@@ -7,6 +7,7 @@ namespace EmailIntegrity;
 use Closure;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\Log;
@@ -59,7 +60,7 @@ class SuppressedAddress extends Model
             return null;
         }
 
-        return self::query()->whereIn('email', self::keys(...$addresses))->first();
+        return self::rowsBlocking(...$addresses)->first();
     }
 
     /** EmailAddress::sendable() and not suppressed; false for a non-string. Unrelated to Laravel's `Mailable`. */
@@ -85,7 +86,7 @@ class SuppressedAddress extends Model
     {
         return self::unreachableByForm($address)
             || (config('email-integrity.suppression.enabled')
-                && self::query()->whereIn('email', self::keys($address))->where('reason', SuppressionReason::invalid)->exists());
+                && self::rowsBlocking($address)->where('reason', SuppressionReason::invalid)->exists());
     }
 
     /**
@@ -109,12 +110,25 @@ class SuppressedAddress extends Model
         return $key === null || Validator::make(['email' => $key], ['email' => self::PROVIDER_FORMAT])->fails();
     }
 
-    /** Insert-if-absent, so a redelivered event is a no-op and the first reason sticks. True for a new row. */
+    /**
+     * Insert-if-absent, so a redelivered event is a no-op. The first reason sticks, but a complaint takes over the row of
+     * a bounce or a refusal, which blocks one spelling and not the inbox. True for a new row.
+     */
     public static function suppress(string $address, SuppressionReason $reason): bool
     {
         $key = self::key($address, $reason);
 
-        if ($key === null || ! self::query()->firstOrCreate(['email' => $key], ['reason' => $reason])->wasRecentlyCreated) {
+        if ($key === null) {
+            return false;
+        }
+
+        $row = self::query()->firstOrCreate(['email' => $key], ['reason' => $reason]);
+
+        if (! $row->wasRecentlyCreated) {
+            if ($reason->keysInbox() && ! $row->reason->keysInbox()) {
+                $row->update(['reason' => $reason]);
+            }
+
             return false;
         }
 
@@ -123,7 +137,7 @@ class SuppressedAddress extends Model
         // An unset env variable in the list is harmless: null is filtered out, and '' has no key.
         $own = array_values(array_filter((array)config('email-integrity.suppression.own_inboxes'), is_string(...)));
 
-        if (in_array($key, self::keys(...$own), true)) {
+        if (in_array($key, self::keys($reason, ...$own), true)) {
             report(new RuntimeException(sprintf(
                 'The site inbox %s is now suppressed (%s). Fix its mailbox, then lift it here%s.',
                 $key,
@@ -142,7 +156,7 @@ class SuppressedAddress extends Model
      */
     public static function release(string $address): ReleasedAddress
     {
-        $rows = self::query()->whereIn('email', self::keys($address))->get();
+        $rows = self::rowsBlocking($address)->get();
 
         // Nothing lifted says nothing of the provider's own list: it may hold the address still.
         if ($rows->isEmpty()) {
@@ -208,15 +222,27 @@ class SuppressedAddress extends Model
         return ['reason' => SuppressionReason::class];
     }
 
-    /** @return list<string> */
-    private static function keys(string ...$addresses): array
+    /**
+     * The rows that stop mail to any of the addresses, each by the key of its own reason: a bounce of `jane@` says
+     * nothing of `jane+work@`.
+     *
+     * @return Builder<self>
+     */
+    private static function rowsBlocking(string ...$addresses): Builder
     {
-        $keys = [];
+        return self::query()->where(static function (Builder $query) use ($addresses): void {
+            foreach (SuppressionReason::cases() as $reason) {
+                $query->orWhere(static fn (Builder $row) => $row
+                    ->where('reason', $reason)
+                    ->whereIn('email', self::keys($reason, ...$addresses)));
+            }
+        });
+    }
 
-        foreach ($addresses as $address) {
-            $keys[] = self::key($address, SuppressionReason::bounced);
-            $keys[] = self::key($address, SuppressionReason::complained);
-        }
+    /** @return list<string> */
+    private static function keys(SuppressionReason $reason, string ...$addresses): array
+    {
+        $keys = array_map(static fn (string $address): ?string => self::key($address, $reason), $addresses);
 
         return array_values(array_unique(array_filter($keys)));
     }

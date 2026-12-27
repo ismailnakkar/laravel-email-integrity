@@ -210,10 +210,11 @@ Complaints are recorded for any provider; a bounce only when the payload marks i
 
 - A complaint blocks every spelling of the inbox (its `canonical()` form): only the inbox's owner can complain. A
   bounce or a refusal blocks only its own spelling, so a stranger who types `member+x@corp.example` cannot block
-  `member@corp.example`.
+  `member@corp.example`, and a bounce of `member@corp.example` leaves `member+x@corp.example` alone.
 - A key is lowercase printable ASCII of at most 254 characters with a punycode domain. Any other address is never
   stored, since a `_ci` collation would match it to its ASCII lookalike; the provider's own list still drops it.
-- Writes are insert-if-absent: a redelivered event changes nothing, and the first reason sticks.
+- Writes are insert-if-absent: a redelivered event changes nothing, and the first reason sticks. Only a complaint takes
+  over the row of a bounce or a refusal, as it blocks more.
 - An `own_inboxes` entry is blocked like any other.
 
 ### The webhook
